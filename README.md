@@ -29,7 +29,7 @@ Pinch to zoom isn't supported, because macOS gives other apps no public way to c
 ./build.sh --install
 ```
 
-This builds `build/T1Driver.app`, copies it to `~/Applications`, and launches it.
+This builds a universal (Apple Silicon + Intel) `build/T1Driver.app`, copies it to `~/Applications`, and launches it.
 On first launch, grant **Input Monitoring** (to read the pad) and **Accessibility** (to move
 the pointer) in System Settings → Privacy & Security. Because the app is signed with a
 requirement that only checks its bundle ID, rebuilding keeps those permissions.

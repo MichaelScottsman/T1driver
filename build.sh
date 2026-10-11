@@ -9,7 +9,11 @@ BUNDLE_ID=local.T1Driver
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-swiftc -O -swift-version 5 -target arm64-apple-macos13.0 Sources/*.swift -o "$APP/Contents/MacOS/T1Driver"
+for arch in arm64 x86_64; do
+    swiftc -O -swift-version 5 -target "$arch-apple-macos13.0" Sources/*.swift -o "build/T1Driver-$arch"
+done
+lipo -create build/T1Driver-arm64 build/T1Driver-x86_64 -output "$APP/Contents/MacOS/T1Driver"
+rm build/T1Driver-arm64 build/T1Driver-x86_64
 
 # Ad-hoc signature with a requirement that only checks the bundle ID, so the
 # Input Monitoring and Accessibility permissions survive rebuilds.
