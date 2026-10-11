@@ -23,18 +23,78 @@ turns those into cursor movement. This app opens the pad, switches it into touch
 A thumb or palm resting on the bottom 8 mm of the pad is ignored until it moves.
 Pinch to zoom isn't supported, because macOS gives other apps no public way to create zoom gestures.
 
-## Build and install
+## Install
+
+Requires macOS 13 or later, on an Apple Silicon or Intel Mac.
+
+1. Pair the touchpad in **System Settings → Bluetooth**. It connects even though it doesn't work yet.
+2. Download `T1Driver-<version>.zip` from the [Releases page](https://github.com/MichaelScottsman/T1driver/releases),
+   unzip it, and move **T1Driver.app** to your Applications folder.
+3. Open it. Because the app is unsigned, macOS blocks it the first time; see
+   [Opening an unsigned app](#opening-an-unsigned-app).
+4. Grant the two [permissions](#permissions) it asks for.
+5. Click the hand icon in the menu bar and choose **Open at Login** so it starts automatically.
+
+### Opening an unsigned app
+
+T1 Driver isn't signed with an Apple Developer ID or notarized by Apple, so macOS refuses to open
+it the first time. The full source is in this repo if you'd like to check it first. You can also
+[build it yourself](#build-from-source), which skips this step entirely.
+
+**macOS 15 Sequoia and later**
+
+1. Double-click **T1Driver.app**. macOS says *"Apple could not verify 'T1Driver' is free of malware…"*.
+   Click **Done**.
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**. Next to the
+   message about T1Driver, click **Open Anyway** and enter your password. The button only appears for
+   about an hour after you try to open the app.
+3. Open **T1Driver.app** again and click **Open Anyway** in the dialog.
+
+**macOS 13 Ventura and 14 Sonoma**
+
+Control-click (or right-click) **T1Driver.app**, choose **Open**, then click **Open** in the dialog.
+
+**Any version, from Terminal**
+
+Remove the quarantine flag that macOS adds to downloads, then open the app normally:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/T1Driver.app
+```
+
+This also fixes the message *"T1Driver is damaged and can't be opened"* if you ever see it.
+
+You only need to do this once for each version you download.
+
+### Permissions
+
+On first launch T1 Driver asks for two permissions. Turn on **T1Driver** in each list under
+**System Settings → Privacy & Security**:
+
+- **Input Monitoring** lets it read the touchpad. macOS describes this permission as "receive
+  keystrokes from any application", but T1 Driver only opens touchpads, never keyboards.
+- **Accessibility** lets it move the pointer, click and scroll.
+
+Until both are granted, the menu-bar icon is dimmed, and its menu lists what's missing with shortcuts
+to the right settings pages. If the touchpad still doesn't respond after granting both, choose
+**Quit T1 Driver** from the menu and open the app again.
+
+If a permission is switched on but has no effect (this can happen after replacing the app with a new
+version), select T1Driver in that list, remove it with the **–** button, then reopen the app and grant
+the permission again.
+
+### Build from source
+
+Requires the Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
 ./build.sh --install
 ```
 
-This builds a universal (Apple Silicon + Intel) `build/T1Driver.app`, copies it to `~/Applications`, and launches it.
-On first launch, grant **Input Monitoring** (to read the pad) and **Accessibility** (to move
-the pointer) in System Settings → Privacy & Security. Because the app is signed with a
-requirement that only checks its bundle ID, rebuilding keeps those permissions.
-
-Use **Open at Login** in the menu-bar icon to start it automatically.
+This builds a universal (Apple Silicon + Intel) `build/T1Driver.app`, copies it to `~/Applications`,
+and launches it. Apps you build yourself aren't quarantined, so the Gatekeeper steps above don't apply;
+you still need to grant the two permissions. Because the app is signed with a requirement that only
+checks its bundle ID, rebuilding keeps those permissions.
 
 ## Settings
 
