@@ -17,11 +17,14 @@ turns those into cursor movement. This app opens the pad, switches it into touch
 | Tap, then touch again and move | Drag |
 | Hold the pad down and move | Drag |
 | 2 fingers | Scroll, with momentum |
+| Pinch with 2 fingers | Zoom (can be turned off) |
 | 3 or 4 finger swipe left/right | Switch Space (⌃→ / ⌃←) |
 | 3 or 4 finger swipe up/down | Mission Control (⌃↑) / App Exposé (⌃↓) |
 
 A thumb or palm resting on the bottom 8 mm of the pad is ignored until it moves.
-Pinch to zoom isn't supported, because macOS gives other apps no public way to create zoom gestures.
+Pinch to zoom works in apps that support trackpad zooming, such as Safari, Preview, Photos and Maps.
+macOS has no public way for an app to create this gesture, so T1 Driver posts the same undocumented
+gesture event a Mac trackpad sends; a future macOS update could break it.
 
 ## Install
 
@@ -98,8 +101,8 @@ checks its bundle ID, rebuilding keeps those permissions.
 
 ## Settings
 
-The menu-bar icon has toggles for tap to click, natural scrolling, swipes, pointer speed and
-scroll speed. Finer adjustments take effect on the next touch, with no rebuild needed:
+The menu-bar icon has toggles for tap to click, natural scrolling, swipes, pinch to zoom, pointer
+speed and scroll speed. Finer adjustments take effect on the next touch, with no rebuild needed:
 
 ```bash
 defaults write local.T1Driver pointerMinGain -float 3.5   # pointer points per mm when moving slowly
@@ -107,6 +110,7 @@ defaults write local.T1Driver pointerAccel -float 0.10    # acceleration
 defaults write local.T1Driver scrollMinGain -float 6      # scroll pixels per mm
 defaults write local.T1Driver momentumFriction -float 2.6 # higher = shorter coasting
 defaults write local.T1Driver restingEdge -float 8        # bottom-edge palm zone in mm
+defaults write local.T1Driver pinchGain -float 1.0        # zoom speed
 ```
 
 All tunables, with their defaults, are listed in `Sources/Support.swift`.

@@ -43,6 +43,7 @@ enum Settings {
             "tapToClick": true,
             "naturalScrolling": true,
             "threeFingerSwipes": true,
+            "pinchToZoom": true,
             "pointerSpeed": 1.0,
             "scrollSpeed": 1.0,
             "debugLog": false,
@@ -61,6 +62,8 @@ enum Settings {
             "tapMaxTravel": 2.5,          // mm
             "rightClickMaxSpread": 35.0,  // mm between two fingers for a two-finger click
             "swipeDistance": 18.0,        // mm of three-finger travel to trigger a swipe
+            "pinchStart": 2.0,            // mm the gap between two fingers must change to start a pinch
+            "pinchGain": 1.0,             // zoom per relative change in finger spacing
             "liftTimeout": 0.5,           // seconds without reports before touches count as lifted
         ])
     }
@@ -71,6 +74,7 @@ struct Tuning {
     var tapToClick: Bool
     var naturalScrolling: Bool
     var threeFingerSwipes: Bool
+    var pinchToZoom: Bool
     var pointerSpeed: Double
     var pointerMinGain: Double
     var pointerAccel: Double
@@ -86,6 +90,8 @@ struct Tuning {
     var tapMaxTravel: Double
     var rightClickMaxSpread: Double
     var swipeDistance: Double
+    var pinchStart: Double
+    var pinchGain: Double
     var liftTimeout: Double
 
     static func load() -> Tuning {
@@ -94,6 +100,7 @@ struct Tuning {
             tapToClick: d.bool(forKey: "tapToClick"),
             naturalScrolling: d.bool(forKey: "naturalScrolling"),
             threeFingerSwipes: d.bool(forKey: "threeFingerSwipes"),
+            pinchToZoom: d.bool(forKey: "pinchToZoom"),
             pointerSpeed: d.double(forKey: "pointerSpeed"),
             pointerMinGain: d.double(forKey: "pointerMinGain"),
             pointerAccel: d.double(forKey: "pointerAccel"),
@@ -109,6 +116,8 @@ struct Tuning {
             tapMaxTravel: d.double(forKey: "tapMaxTravel"),
             rightClickMaxSpread: d.double(forKey: "rightClickMaxSpread"),
             swipeDistance: d.double(forKey: "swipeDistance"),
+            pinchStart: d.double(forKey: "pinchStart"),
+            pinchGain: d.double(forKey: "pinchGain"),
             liftTimeout: d.double(forKey: "liftTimeout"))
     }
 }

@@ -4,7 +4,7 @@ import Foundation
 /// Turns touch frames into Mac trackpad behaviour:
 ///   1 finger moves the pointer, pressing the pad clicks (two fingers together = right click),
 ///   tap to click (2-finger tap = right click, 3-finger tap = middle click), tap then drag,
-///   2 fingers scroll with momentum, 3+ finger swipes switch spaces / open Mission Control / App Exposé.
+///   2 fingers scroll with momentum or pinch to zoom, 3+ finger swipes switch spaces / open Mission Control / App Exposé.
 final class GestureEngine {
     private let out: EventOutput
     private var tuning = Tuning.load()
@@ -54,6 +54,11 @@ final class GestureEngine {
     private var momentum = (x: 0.0, y: 0.0)
     private var momentumStarted = false
     private var lastMomentumTick = 0.0
+
+    // Pinching
+    private var pinching = false
+    private var pinchAnchor = 0.0      // finger spacing when the second finger landed
+    private var pinchLast = 0.0
 
     // Swiping
     private var swipeOrigin: (x: Double, y: Double)?
@@ -188,6 +193,7 @@ final class GestureEngine {
 
     private func fingerCountChanged(from old: Int, to new: Int, now: Double) {
         if old == 2 && scrolling && new != 2 { endScroll(now: now) }
+        if old == 2 && pinching && new != 2 { endPinch() }
         if new < old && old >= 2 { pointerFrozenUntil = max(pointerFrozenUntil, now + 0.15) }
         if new == 2 { resetScrollAnchor() }
         if new >= 3 {
@@ -208,6 +214,7 @@ final class GestureEngine {
                 sessionHadClick = true
                 stopMomentum()
                 if scrolling { endScroll(now: now) }
+                if pinching { endPinch() }
                 if tapDragging {
                     tapDragging = false
                     out.mouseUp(.left)
@@ -261,6 +268,7 @@ final class GestureEngine {
     private func resetScrollAnchor() {
         scrollAnchor = centroid()
         scrollPending = (0, 0)
+        pinchAnchor = fingerSpread()
     }
 
     private func scroll(dt: Double, now: Double) {
@@ -268,10 +276,27 @@ final class GestureEngine {
         let c = centroid()
         let dx = c.x - scrollAnchor.x, dy = c.y - scrollAnchor.y
         scrollAnchor = c
+        let spread = fingerSpread()
+        if pinching {
+            pinch(to: spread, phase: .changed)
+            return
+        }
         if !scrolling {
             scrollPending.x += dx
             scrollPending.y += dy
-            guard hypot(scrollPending.x, scrollPending.y) >= 1.0 else { return }
+            // Fingers moving together scroll; fingers moving apart or together pinch. A one-finger pinch also
+            // moves the centroid by half the change in spacing, hence the 1.2 ratio rather than a larger one.
+            let travel = hypot(scrollPending.x, scrollPending.y)
+            let stretch = abs(spread - pinchAnchor)
+            if tuning.pinchToZoom && stretch >= tuning.pinchStart && stretch > travel * 1.2 && pinchAnchor.isFinite && pinchAnchor > 0 {
+                pinching = true
+                sessionHadGesture = true
+                pinchLast = pinchAnchor
+                pinch(to: spread, phase: .began)
+                debug(String(format: "pinch begin at %.1f mm", pinchAnchor))
+                return
+            }
+            guard travel >= 1.0 && (stretch < travel * 0.7 || travel >= 4.0) else { return }
             // Lock to one axis when the scroll starts clearly vertical or horizontal.
             let ax = abs(scrollPending.x), ay = abs(scrollPending.y)
             scrollAxis = ay > ax * 2 ? (0, 1) : ax > ay * 2 ? (1, 0) : (1, 1)
@@ -294,6 +319,20 @@ final class GestureEngine {
         out.scroll(dx: px, dy: py, phase: phase)
         scrollSamples.append((now, px, py))
         scrollSamples.removeAll { now - $0.t > 0.1 }
+    }
+
+    private func pinch(to spread: Double, phase: EventOutput.ScrollPhase) {
+        // Zoom by the relative change in spacing, so doubling the gap zooms about as much from any start.
+        let amount = (spread - pinchLast) / max(pinchLast, 5) * tuning.pinchGain
+        pinchLast = spread
+        out.magnify(amount, phase: phase)
+    }
+
+    private func endPinch() {
+        pinching = false
+        out.magnify(0, phase: .ended)
+        resetScrollAnchor()
+        debug("pinch end")
     }
 
     private func endScroll(now: Double) {

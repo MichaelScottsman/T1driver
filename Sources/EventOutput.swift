@@ -144,6 +144,22 @@ final class EventOutput {
         event.post(tap: .cghidEventTap)
     }
 
+    /// Pinch-to-zoom, posted the way a Mac trackpad does: a gesture event (type 29) carrying a zoom
+    /// subtype. These fields aren't in Apple's public headers. `amount` is the change in magnification.
+    func magnify(_ amount: Double, phase: ScrollPhase) {
+        guard let event = CGEvent(source: source),
+              let gesture = CGEventType(rawValue: 29),
+              let subtype = CGEventField(rawValue: 110),
+              let zoom = CGEventField(rawValue: 113),
+              let gesturePhase = CGEventField(rawValue: 132) else { return }
+        event.type = gesture
+        event.location = location
+        event.setIntegerValueField(subtype, value: 8)  // kIOHIDEventTypeZoom
+        event.setDoubleValueField(zoom, value: amount)
+        event.setIntegerValueField(gesturePhase, value: phase.rawValue)
+        event.post(tap: .cghidEventTap)
+    }
+
     func pressKey(_ key: CGKeyCode, flags: CGEventFlags) {
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down) else { continue }
