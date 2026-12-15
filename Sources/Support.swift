@@ -41,9 +41,20 @@ enum Settings {
     static func register() {
         UserDefaults.standard.register(defaults: [
             "tapToClick": true,
+            "tapToDrag": true,
+            "dragLock": false,
+            "secondaryClickMode": "twoFinger", // twoFinger, bottomRight, bottomLeft, off
+            "threeFingerTapAction": "middleClick", // middleClick, lookUp, off
+            "smartZoom": false,
             "naturalScrolling": true,
             "threeFingerSwipes": true,
+            "threeFingerDrag": false,
             "pinchToZoom": true,
+            "swipeFingerCount": "threeOrFour", // three, four, threeOrFour
+            "swipeUpAction": "missionControl",
+            "swipeDownAction": "appExpose",
+            "swipeLeftAction": "spaceRight",
+            "swipeRightAction": "spaceLeft",
             "pointerSpeed": 1.0,
             "scrollSpeed": 1.0,
             "debugLog": false,
@@ -69,12 +80,28 @@ enum Settings {
     }
 }
 
+enum SecondaryClickMode: String { case twoFinger, bottomRight, bottomLeft, off }
+enum ThreeFingerTapAction: String { case middleClick, lookUp, off }
+enum SwipeFingerCount: String { case three, four, threeOrFour }
+enum SwipeAction: String { case missionControl, appExpose, spaceLeft, spaceRight, desktop, none }
+
 /// Snapshot of the settings, taken at the start of every touch.
 struct Tuning {
     var tapToClick: Bool
+    var tapToDrag: Bool
+    var dragLock: Bool
+    var secondaryClickMode: SecondaryClickMode
+    var threeFingerTapAction: ThreeFingerTapAction
+    var smartZoom: Bool
     var naturalScrolling: Bool
     var threeFingerSwipes: Bool
+    var threeFingerDrag: Bool
     var pinchToZoom: Bool
+    var swipeFingerCount: SwipeFingerCount
+    var swipeUpAction: SwipeAction
+    var swipeDownAction: SwipeAction
+    var swipeLeftAction: SwipeAction
+    var swipeRightAction: SwipeAction
     var pointerSpeed: Double
     var pointerMinGain: Double
     var pointerAccel: Double
@@ -98,9 +125,20 @@ struct Tuning {
         let d = UserDefaults.standard
         return Tuning(
             tapToClick: d.bool(forKey: "tapToClick"),
+            tapToDrag: d.bool(forKey: "tapToDrag"),
+            dragLock: d.bool(forKey: "dragLock"),
+            secondaryClickMode: SecondaryClickMode(rawValue: d.string(forKey: "secondaryClickMode") ?? "twoFinger") ?? .twoFinger,
+            threeFingerTapAction: ThreeFingerTapAction(rawValue: d.string(forKey: "threeFingerTapAction") ?? "middleClick") ?? .middleClick,
+            smartZoom: d.bool(forKey: "smartZoom"),
             naturalScrolling: d.bool(forKey: "naturalScrolling"),
             threeFingerSwipes: d.bool(forKey: "threeFingerSwipes"),
+            threeFingerDrag: d.bool(forKey: "threeFingerDrag"),
             pinchToZoom: d.bool(forKey: "pinchToZoom"),
+            swipeFingerCount: SwipeFingerCount(rawValue: d.string(forKey: "swipeFingerCount") ?? "threeOrFour") ?? .threeOrFour,
+            swipeUpAction: SwipeAction(rawValue: d.string(forKey: "swipeUpAction") ?? "missionControl") ?? .missionControl,
+            swipeDownAction: SwipeAction(rawValue: d.string(forKey: "swipeDownAction") ?? "appExpose") ?? .appExpose,
+            swipeLeftAction: SwipeAction(rawValue: d.string(forKey: "swipeLeftAction") ?? "spaceRight") ?? .spaceRight,
+            swipeRightAction: SwipeAction(rawValue: d.string(forKey: "swipeRightAction") ?? "spaceLeft") ?? .spaceLeft,
             pointerSpeed: d.double(forKey: "pointerSpeed"),
             pointerMinGain: d.double(forKey: "pointerMinGain"),
             pointerAccel: d.double(forKey: "pointerAccel"),
