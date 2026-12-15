@@ -21,6 +21,7 @@ final class GestureEngine {
     private var lastCount = 0
     private var lastFrameTime = 0.0
     private var lastButtons = 0
+    private var padSize = (w: 0.0, h: 0.0)
 
     // A session runs from the first finger down until the last finger lifts.
     private var inSession = false
@@ -42,6 +43,12 @@ final class GestureEngine {
     private var lastTapTime = -10.0
     private var tapDragEligible = false
     private var tapDragging = false
+    private var tapDragArmedAt = 0.0
+    private var dragLockActive = false
+
+    // Smart zoom
+    private var lastTwoFingerTapTime = -10.0
+    private var lastTwoFingerTapPoint = (x: 0.0, y: 0.0)
 
     // Scrolling
     private var scrolling = false
@@ -64,6 +71,10 @@ final class GestureEngine {
     private var swipeOrigin: (x: Double, y: Double)?
     private var swipeFired = false
 
+    // Three-finger drag
+    private var threeFingerDragging = false
+    private var threeFingerDragAnchor: (x: Double, y: Double)?
+
     init(output: EventOutput) {
         out = output
     }
@@ -74,6 +85,7 @@ final class GestureEngine {
         let now = frame.time
         lastFrameTime = now
         lastButtons = frame.buttons
+        padSize = (frame.width, frame.height)
 
         // A contact the pad flags as "not a finger" (palm, thumb resting on the edge) stays ignored until lifted.
         for contact in frame.contacts where contact.tip && !contact.confident { palms.insert(contact.id) }
@@ -121,12 +133,15 @@ final class GestureEngine {
             lastCount = count
         }
 
+        let useThreeFingerDrag = tuning.threeFingerDrag && count == 3 && padButton == nil && !tapDragging
         if count == 1 || (count >= 2 && (padButton != nil || tapDragging)) {
             // Point, or drag with whichever finger is moving (the other one is usually holding the click).
             let best = moved.max { hypot($0.value.dx, $0.value.dy) < hypot($1.value.dx, $1.value.dy) }
             if let best { point(id: best.key, delta: best.value, dt: frame.dt, now: now) }
         } else if count == 2 {
             scroll(dt: frame.dt, now: now)
+        } else if useThreeFingerDrag {
+            threeFingerDrag(dt: frame.dt, now: now)
         } else if count >= 3 {
             swipe()
         }
@@ -144,6 +159,10 @@ final class GestureEngine {
     func reset() {
         stopMomentum()
         process(Frame(contacts: [], buttons: 0, time: ProcessInfo.processInfo.systemUptime, dt: 0.01))
+        endThreeFingerDrag()
+        if tapDragging { tapDragging = false; out.mouseUp(.left) }
+        tapDragEligible = false
+        dragLockActive = false
         out.releaseAll()
     }
 
@@ -159,10 +178,20 @@ final class GestureEngine {
         sessionHadGesture = false
         pointerArmed = false
         smoothedSpeed = 0
-        tapDragEligible = tuning.tapToClick && now - lastTapTime < 0.3
+        let tapDragWindow = tuning.dragLock ? 0.6 : 0.3
+        tapDragEligible = tuning.tapToClick && tuning.tapToDrag && now - lastTapTime < tapDragWindow
         swipeFired = false
         liftVelocity = nil
         stopMomentum()
+        endThreeFingerDrag()
+        if dragLockActive && !tapDragging && !padPressed {
+            // Drag lock: first touch after an armed drag resumes dragging.
+            tapDragging = true
+            sessionHadGesture = true
+            dragLockActive = false
+            out.mouseDown(.left, forceSingleClick: true)
+            debug("tap-drag lock resumed")
+        }
     }
 
     private func endSession(_ now: Double) {
@@ -173,7 +202,20 @@ final class GestureEngine {
         if tapDragging {
             tapDragging = false
             out.mouseUp(.left)
-            debug("tap-drag end")
+            if tuning.dragLock && sessionFingers == 1 && sessionTravel <= tuning.tapMaxTravel && now - sessionStart <= 0.35 {
+                dragLockActive = true
+                lastTapTime = now
+                debug("tap-drag lock armed")
+            } else {
+                dragLockActive = false
+                debug("tap-drag end")
+            }
+            return
+        }
+        if dragLockActive && sessionFingers == 1 && sessionTravel <= tuning.tapMaxTravel && now - sessionStart <= 0.35 {
+            dragLockActive = false
+            lastTapTime = -10
+            debug("tap-drag lock released")
             return
         }
         let duration = now - sessionStart
@@ -184,8 +226,11 @@ final class GestureEngine {
         case 1:
             out.click(.left)
             lastTapTime = now
-        case 2: out.click(.right)
-        case 3: out.click(.center)
+        case 2:
+            if handleTwoFingerTap(now: now) { sessionHadGesture = true; return }
+            if tuning.secondaryClickMode == .twoFinger { out.click(.right) }
+        case 3:
+            handleThreeFingerTap()
         default: break
         }
         debug(String(format: "tap with %d finger(s), %.0f ms, %.1f mm", sessionFingers, duration * 1000, sessionTravel))
@@ -194,8 +239,14 @@ final class GestureEngine {
     private func fingerCountChanged(from old: Int, to new: Int, now: Double) {
         if old == 2 && scrolling && new != 2 { endScroll(now: now) }
         if old == 2 && pinching && new != 2 { endPinch() }
+        if old == 3 && threeFingerDragging && new != 3 { endThreeFingerDrag() }
         if new < old && old >= 2 { pointerFrozenUntil = max(pointerFrozenUntil, now + 0.15) }
         if new == 2 { resetScrollAnchor() }
+        if new == 3 && tuning.threeFingerDrag && padButton == nil && !tapDragging {
+            threeFingerDragAnchor = centroid()
+        } else {
+            threeFingerDragAnchor = nil
+        }
         if new >= 3 {
             swipeOrigin = centroid()  // re-anchor when a 4th finger lands so the centroid doesn't jump
         } else {
@@ -219,7 +270,7 @@ final class GestureEngine {
                     tapDragging = false
                     out.mouseUp(.left)
                 }
-                let button: CGMouseButton = count == 2 && fingerSpread() <= tuning.rightClickMaxSpread ? .right : .left
+                let button = secondaryButtonForPadClick(count: count)
                 padButton = button
                 out.mouseDown(button)
                 debug("pad click down (\(button == .right ? "right" : "left"), \(count) finger(s))")
@@ -381,25 +432,137 @@ final class GestureEngine {
         if momentumStarted { out.scroll(dx: 0, dy: 0, phase: .none, momentum: .end) }
     }
 
+    // MARK: Three-finger drag
+
+    private func threeFingerDrag(dt: Double, now: Double) {
+        let c = centroid()
+        guard let anchor = threeFingerDragAnchor else {
+            threeFingerDragAnchor = c
+            return
+        }
+        let dx = c.x - anchor.x, dy = c.y - anchor.y
+        threeFingerDragAnchor = c
+        if !threeFingerDragging {
+            guard sessionTravel >= 0.6 || now - sessionStart > 0.12 else { return }
+            threeFingerDragging = true
+            sessionHadGesture = true
+            stopMomentum()
+            out.mouseDown(.left, forceSingleClick: true)
+            debug("three-finger drag start")
+        }
+        let distance = hypot(dx, dy)
+        smoothedSpeed = smoothedSpeed * 0.6 + (distance / dt) * 0.4
+        let gain = tuning.pointerSpeed * min(tuning.pointerMaxGain, tuning.pointerMinGain + tuning.pointerAccel * smoothedSpeed)
+        out.moveBy(dx: dx * gain, dy: dy * gain)
+    }
+
+    private func endThreeFingerDrag() {
+        guard threeFingerDragging else {
+            threeFingerDragAnchor = nil
+            return
+        }
+        threeFingerDragging = false
+        threeFingerDragAnchor = nil
+        out.mouseUp(.left)
+        debug("three-finger drag end")
+    }
+
+    private func secondaryButtonForPadClick(count: Int) -> CGMouseButton {
+        switch tuning.secondaryClickMode {
+        case .off:
+            return .left
+        case .twoFinger:
+            return count == 2 && fingerSpread() <= tuning.rightClickMaxSpread ? .right : .left
+        case .bottomRight, .bottomLeft:
+            let c = centroid()
+            let inBottom = padSize.h > 0 ? c.y > padSize.h * 0.65 : false
+            let inSide: Bool
+            if tuning.secondaryClickMode == .bottomRight {
+                inSide = padSize.w > 0 ? c.x > padSize.w * 0.65 : false
+            } else {
+                inSide = padSize.w > 0 ? c.x < padSize.w * 0.35 : false
+            }
+            if inBottom && inSide { return .right }
+            if count == 2 && fingerSpread() <= tuning.rightClickMaxSpread { return .left } // avoid accidental 2-finger physical click confusion
+            return .left
+        }
+    }
+
+    // MARK: Tap actions
+
+    private func handleTwoFingerTap(now: Double) -> Bool {
+        guard tuning.smartZoom else { return false }
+        let c = centroid()
+        if now - lastTwoFingerTapTime <= 0.35 && hypot(c.x - lastTwoFingerTapPoint.x, c.y - lastTwoFingerTapPoint.y) <= 8 {
+            lastTwoFingerTapTime = -10
+            out.smartZoom()
+            debug("smart zoom (two-finger double-tap)")
+            return true
+        }
+        lastTwoFingerTapTime = now
+        lastTwoFingerTapPoint = c
+        return false
+    }
+
+    private func handleThreeFingerTap() {
+        switch tuning.threeFingerTapAction {
+        case .middleClick:
+            guard !tuning.threeFingerDrag else { return }
+            out.click(.center)
+        case .lookUp:
+            out.pressKey(2, flags: [.maskCommand, .maskControl]) // Ctrl+Cmd+D (Look up / data detectors)
+            debug("three-finger tap look up")
+        case .off:
+            break
+        }
+    }
+
     // MARK: Swipes
 
     private func swipe() {
         guard tuning.threeFingerSwipes, !swipeFired, let origin = swipeOrigin else { return }
+        guard swipeCountAllowed(sessionFingers) else { return }
         let c = centroid()
         let dx = c.x - origin.x, dy = c.y - origin.y
         let needed = tuning.swipeDistance
         if abs(dx) >= needed && abs(dx) > abs(dy) * 1.5 {
-            fire(dx < 0 ? 124 : 123, dx < 0 ? "left" : "right")   // swipe left → space on the right (⌃→)
+            performSwipeAction(dx < 0 ? tuning.swipeLeftAction : tuning.swipeRightAction, direction: dx < 0 ? "left" : "right")
         } else if abs(dy) >= needed * 0.8 && abs(dy) > abs(dx) * 1.5 {
-            fire(dy < 0 ? 126 : 125, dy < 0 ? "up" : "down")      // up → Mission Control (⌃↑), down → App Exposé (⌃↓)
+            performSwipeAction(dy < 0 ? tuning.swipeUpAction : tuning.swipeDownAction, direction: dy < 0 ? "up" : "down")
         }
     }
 
-    private func fire(_ key: CGKeyCode, _ name: String) {
+    private func swipeCountAllowed(_ fingers: Int) -> Bool {
+        if tuning.threeFingerDrag { return fingers == 4 }
+        switch tuning.swipeFingerCount {
+        case .three: return fingers == 3
+        case .four: return fingers == 4
+        case .threeOrFour: return fingers == 3 || fingers == 4
+        }
+    }
+
+    private func performSwipeAction(_ action: SwipeAction, direction: String) {
+        switch action {
+        case .none:
+            return
+        case .spaceLeft:
+            fire(123, direction, label: "space left")
+        case .spaceRight:
+            fire(124, direction, label: "space right")
+        case .missionControl:
+            fire(126, direction, label: "mission control")
+        case .appExpose:
+            fire(125, direction, label: "app exposé")
+        case .desktop:
+            fire(103, direction, label: "desktop", flags: [.maskSecondaryFn]) // F11 (Show Desktop default on many Macs)
+        }
+    }
+
+    private func fire(_ key: CGKeyCode, _ direction: String, label: String? = nil, flags: CGEventFlags = [.maskControl, .maskSecondaryFn]) {
         swipeFired = true
         sessionHadGesture = true
-        out.pressKey(key, flags: [.maskControl, .maskSecondaryFn])
-        debug("swipe \(name)")
+        out.pressKey(key, flags: flags)
+        debug("swipe \(direction) -> \(label ?? "key \(key)")")
     }
 
     // MARK: Helpers

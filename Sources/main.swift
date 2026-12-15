@@ -102,10 +102,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(toggle("Tap to Click", "tapToClick"))
         menu.addItem(toggle("Natural Scrolling", "naturalScrolling"))
+        menu.addItem(toggle("Three-Finger Drag", "threeFingerDrag"))
         menu.addItem(toggle("Three-Finger Swipes", "threeFingerSwipes"))
         menu.addItem(toggle("Pinch to Zoom", "pinchToZoom"))
         menu.addItem(choices("Pointer Speed", "pointerSpeed", [("Slow", 0.6), ("Medium", 1.0), ("Fast", 1.5), ("Very Fast", 2.2)]))
         menu.addItem(choices("Scroll Speed", "scrollSpeed", [("Slow", 0.6), ("Medium", 1.0), ("Fast", 1.6)]))
+        menu.addItem(.separator())
+        menu.addItem(action("Settings…", #selector(openSettings), key: ","))
         menu.addItem(.separator())
 
         let login = action("Open at Login", #selector(toggleLogin))
@@ -182,6 +185,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func showLog() {
         NSWorkspace.shared.open(Log.url)
+    }
+
+    @objc private func openSettings() {
+        SettingsWindowController.shared.show()
     }
 
     @objc private func restart() {

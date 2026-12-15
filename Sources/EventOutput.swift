@@ -160,6 +160,19 @@ final class EventOutput {
         event.post(tap: .cghidEventTap)
     }
 
+    /// Smart zoom (double-tap with two fingers on a Mac trackpad). Uses the same private gesture event type.
+    func smartZoom() {
+        guard let event = CGEvent(source: source),
+              let gesture = CGEventType(rawValue: 29),
+              let subtype = CGEventField(rawValue: 110),
+              let gesturePhase = CGEventField(rawValue: 132) else { return }
+        event.type = gesture
+        event.location = location
+        event.setIntegerValueField(subtype, value: 22) // kIOHIDEventTypeSmartMagnify (observed/private)
+        event.setIntegerValueField(gesturePhase, value: ScrollPhase.began.rawValue)
+        event.post(tap: .cghidEventTap)
+    }
+
     func pressKey(_ key: CGKeyCode, flags: CGEventFlags) {
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down) else { continue }
